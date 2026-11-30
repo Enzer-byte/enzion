@@ -1,25 +1,56 @@
 "use client";
 
-import { useState } from "react";
-import { Search, BookOpen } from "lucide-react";
-import { CourseCard } from "@/components/cards/CourseCard";
+import { useEffect, useState, useMemo } from "react";
+import { Search, BookOpen, Loader2 } from "lucide-react";
+import { CourseCard, Course } from "@/components/cards/CourseCard";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { courses } from "@/lib/constants/mock-data";
 import { clsx } from "clsx";
 
-// 10. COURSE LIST / CATALOG SCREEN
 export default function CoursesPage() {
+  const [coursesList, setCoursesList] = useState<Course[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "enrolled" | "available">("all");
   const [query, setQuery] = useState("");
 
-  const filtered = courses.filter((c) => {
-    const matchesFilter =
-      filter === "all" ? true : filter === "enrolled" ? c.enrolled : !c.enrolled;
-    const matchesQuery =
-      c.title.toLowerCase().includes(query.toLowerCase()) ||
-      c.code.toLowerCase().includes(query.toLowerCase());
-    return matchesFilter && matchesQuery;
-  });
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchCourses() {
+      try {
+        setIsLoading(true);
+        const res = await fetch("/api/courses");
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted) {
+            setCoursesList(data.courses || []);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load courses:", err);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    fetchCourses();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    return coursesList.filter((c) => {
+      const matchesFilter =
+        filter === "all" ? true : filter === "enrolled" ? c.enrolled : !c.enrolled;
+      const matchesQuery =
+        c.title.toLowerCase().includes(query.toLowerCase()) ||
+        c.code.toLowerCase().includes(query.toLowerCase());
+      return matchesFilter && matchesQuery;
+    });
+  }, [coursesList, filter, query]);
 
   const tabs: { key: typeof filter; label: string }[] = [
     { key: "all", label: "All courses" },
@@ -62,7 +93,12 @@ export default function CoursesPage() {
         </div>
       </div>
 
-      {filtered.length > 0 ? (
+      {isLoading ? (
+        <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3">
+          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+          <p className="text-body-md text-muted-text">Loading courses...</p>
+        </div>
+      ) : filtered.length > 0 ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((course) => (
             <CourseCard key={course.id} course={course} />

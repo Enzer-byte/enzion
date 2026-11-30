@@ -1,16 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { History, Search } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Table, THead, TH, TR, TD } from "@/components/tables/Table";
-import { auditLogs } from "@/lib/constants/admin-mock-data";
 
-// A8. AUDIT LOGS SCREEN
+type AuditLogItem = {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  time: string;
+};
+
 export default function AdminAuditLogsPage() {
+  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const filtered = auditLogs.filter(
-    (l) => l.actor.toLowerCase().includes(query.toLowerCase()) || l.action.toLowerCase().includes(query.toLowerCase()) || l.target.toLowerCase().includes(query.toLowerCase())
+
+  useEffect(() => {
+    async function loadLogs() {
+      try {
+        const res = await fetch("/api/admin/audit-logs");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.logs)) {
+            setLogs(data.logs);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load audit logs:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadLogs();
+  }, []);
+
+  const filtered = logs.filter(
+    (l) =>
+      l.actor.toLowerCase().includes(query.toLowerCase()) ||
+      l.action.toLowerCase().includes(query.toLowerCase()) ||
+      l.target.toLowerCase().includes(query.toLowerCase())
   );
 
   return (
@@ -50,7 +81,11 @@ export default function AdminAuditLogsPage() {
           </tbody>
         </Table>
       ) : (
-        <EmptyState icon={History} title="No logs found" description="Try a different search term." />
+        <EmptyState
+          icon={History}
+          title={isLoading ? "Loading audit logs..." : "No logs found"}
+          description={isLoading ? "Please wait while we fetch platform activity." : "Try a different search term."}
+        />
       )}
     </div>
   );

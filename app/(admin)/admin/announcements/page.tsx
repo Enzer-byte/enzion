@@ -9,23 +9,47 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
-import { announcements as initialAnnouncements } from "@/lib/constants/admin-mock-data";
 
-// A9. ANNOUNCEMENTS SCREEN
+type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  audience: string;
+  date: string;
+  published: boolean;
+};
+
+const DEFAULT_ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: "a1",
+    title: "Welcome to the Enzion Platform",
+    body: "Enzion Computer Based Testing Portal is now live for all fellowship members, tutors, and administrators.",
+    audience: "All users",
+    date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    published: true,
+  },
+];
+
 export default function AdminAnnouncementsPage() {
-  const [announcements, setAnnouncements] = useState(initialAnnouncements);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(DEFAULT_ANNOUNCEMENTS);
   const [showModal, setShowModal] = useState(false);
   const { show } = useToast();
 
   function handleCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const title = String(form.get("title") || "").trim();
+    const body = String(form.get("body") || "").trim();
+    const audience = String(form.get("audience") || "All users");
+
+    if (!title || !body) return;
+
     setAnnouncements((prev) => [
       {
         id: `a-${Date.now()}`,
-        title: String(form.get("title") || ""),
-        body: String(form.get("body") || ""),
-        audience: String(form.get("audience") || "All users"),
+        title,
+        body,
+        audience,
         date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
         published: true,
       },
@@ -64,7 +88,13 @@ export default function AdminAnnouncementsPage() {
           ))}
         </div>
       ) : (
-        <EmptyState icon={Megaphone} title="No announcements yet" description="Post an update for your fellowship." actionLabel="New announcement" onAction={() => setShowModal(true)} />
+        <EmptyState
+          icon={Megaphone}
+          title="No announcements yet"
+          description="Post an update for your fellowship."
+          actionLabel="New announcement"
+          onAction={() => setShowModal(true)}
+        />
       )}
 
       <Modal open={showModal} onClose={() => setShowModal(false)} title="New announcement" maxWidth="max-w-lg">
@@ -82,15 +112,22 @@ export default function AdminAnnouncementsPage() {
           </div>
           <div>
             <label className="text-label-md text-heading-text mb-1.5 block">Audience</label>
-            <select name="audience" className="w-full rounded-input border border-border-subtle px-3 py-2.5 text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40">
+            <select
+              name="audience"
+              className="w-full rounded-input border border-border-subtle px-3 py-2.5 text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+            >
               <option>All users</option>
               <option>Students</option>
               <option>Tutors</option>
             </select>
           </div>
           <div className="flex gap-3 mt-2">
-            <Button type="button" variant="secondary" fullWidth onClick={() => setShowModal(false)}>Cancel</Button>
-            <Button type="submit" fullWidth>Publish</Button>
+            <Button type="button" variant="secondary" fullWidth onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" fullWidth>
+              Publish
+            </Button>
           </div>
         </form>
       </Modal>

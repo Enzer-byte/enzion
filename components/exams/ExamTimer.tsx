@@ -6,30 +6,45 @@ import { clsx } from "clsx";
 
 export function ExamTimer({
   durationMinutes,
+  deadline,
   onExpire,
 }: {
   durationMinutes: number;
+  deadline?: Date | string | number | null;
   onExpire: () => void;
 }) {
-  const [secondsLeft, setSecondsLeft] = useState(durationMinutes * 60);
+  const calculateRemaining = () => {
+    if (deadline) {
+      const targetMs = new Date(deadline).getTime();
+      return Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+    }
+    return durationMinutes * 60;
+  };
+
+  const [secondsLeft, setSecondsLeft] = useState(calculateRemaining);
   const expiredRef = useRef(false);
 
   useEffect(() => {
+    setSecondsLeft(calculateRemaining());
+    expiredRef.current = false;
+  }, [deadline, durationMinutes]);
+
+  useEffect(() => {
     const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (!expiredRef.current) {
-            expiredRef.current = true;
-            onExpire();
-          }
-          return 0;
+      const remaining = calculateRemaining();
+      setSecondsLeft(remaining);
+
+      if (remaining <= 0) {
+        clearInterval(interval);
+        if (!expiredRef.current) {
+          expiredRef.current = true;
+          onExpire();
         }
-        return prev - 1;
-      });
+      }
     }, 1000);
+
     return () => clearInterval(interval);
-  }, [onExpire]);
+  }, [deadline, durationMinutes, onExpire]);
 
   const minutes = Math.floor(secondsLeft / 60);
   const seconds = secondsLeft % 60;

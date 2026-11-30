@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 
-type Course = {
+export type Course = {
   id: string;
   code: string;
   title: string;
@@ -36,7 +36,7 @@ export function CourseCard({ course }: { course: Course }) {
           </span>
         </div>
         {course.enrolled ? (
-          <ProgressBar value={course.progress} label="Progress" className="mt-auto" />
+          <ProgressBar value={course.progress ?? 0} label="Progress" className="mt-auto" />
         ) : (
           <span className="text-label-md text-primary mt-auto">View course →</span>
         )}

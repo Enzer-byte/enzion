@@ -1,19 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Lock, Bell, User } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useToast } from "@/components/ui/Toast";
-import { currentUser } from "@/lib/constants/mock-data";
 
 // 24. ACCOUNT SETTINGS SCREEN (security, change password, preferences)
 export default function AccountSettingsPage() {
   const { show } = useToast();
   const [isSaving, setIsSaving] = useState(false);
+  const [user, setUser] = useState<{ id?: string; name: string; email: string; role: string } | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchUser() {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted) {
+            const userData = data.user || {
+              id: data.id,
+              name: data.name,
+              email: data.email,
+              role: data.role,
+            };
+            setUser(userData);
+            setName(userData.name || "");
+            setEmail(userData.email || "");
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load user settings:", err);
+      }
+    }
+
+    fetchUser();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -33,12 +68,30 @@ export default function AccountSettingsPage() {
       <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">Account settings</h1>
 
       <Card>
-        <h2 className="text-headline-sm text-heading-text flex items-center gap-2 mb-5">
-          <User className="h-4.5 w-4.5 text-primary" /> Profile information
-        </h2>
+        <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
+          <h2 className="text-headline-sm text-heading-text flex items-center gap-2">
+            <User className="h-4.5 w-4.5 text-primary" /> Profile information
+          </h2>
+          {user?.role && (
+            <Badge tone="primary">
+              {user.role}
+            </Badge>
+          )}
+        </div>
         <form className="flex flex-col gap-4" onSubmit={handleSave}>
-          <Input label="Full name" defaultValue={currentUser.name} />
-          <Input label="Email address" type="email" defaultValue={currentUser.email} />
+          <Input
+            label="Full name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your full name"
+          />
+          <Input
+            label="Email address"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Your email address"
+          />
           <Button type="submit" className="self-start" isLoading={isSaving}>Save changes</Button>
         </form>
       </Card>

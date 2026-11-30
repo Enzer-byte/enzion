@@ -12,22 +12,59 @@ import { Button } from "@/components/ui/Button";
 export default function LoginPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setIsLoading(true);
-    // Mock auth — replace with real sign-in call once backend is wired up.
-    setTimeout(() => {
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to log in.");
+      }
+
+      const role = data.user.role?.toLowerCase();
+      const target =
+        role === "tutor" ? "/tutor/dashboard" : role === "admin" ? "/admin/dashboard" : "/dashboard";
+
+      router.push(target);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to log in.");
+    } finally {
       setIsLoading(false);
-      router.push("/dashboard");
-    }, 900);
+    }
   }
 
   return (
     <AuthLayout title="Welcome back" subtitle="Log in to continue your practice.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <Input label="Email address" type="email" placeholder="you@example.com" required />
-        <Input label="Password" type="password" placeholder="Enter your password" required />
+        <Input
+          label="Email address"
+          type="email"
+          placeholder="you@example.com"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          label="Password"
+          type="password"
+          placeholder="Enter your password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {error && <p className="text-body-sm text-error">{error}</p>}
         <div className="flex items-center justify-between">
           <Checkbox label="Remember me" />
           <Link href="/forgot-password" className="text-label-md text-primary hover:underline">

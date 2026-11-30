@@ -1,22 +1,57 @@
 "use client";
 
-import { useState } from "react";
-import { Search, Users, Ban, RotateCcw } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import { Search, Users, Ban, RotateCcw, GraduationCap } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Table, THead, TH, TR, TD } from "@/components/tables/Table";
 import { useToast } from "@/components/ui/Toast";
-import { adminStudents as initialStudents } from "@/lib/constants/admin-mock-data";
 
-// A3. MANAGE STUDENTS SCREEN
+type Student = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  coursesEnrolled: number;
+  testsTaken: number;
+  avgScore: number;
+  status: "active" | "suspended";
+  joined: string;
+};
+
 export default function AdminStudentsPage() {
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
   const { show } = useToast();
 
-  const filtered = students.filter((s) => s.name.toLowerCase().includes(query.toLowerCase()) || s.email.toLowerCase().includes(query.toLowerCase()));
+  const fetchStudents = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/users?role=STUDENT");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.users)) {
+          setStudents(data.users);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch students:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStudents();
+  }, [fetchStudents]);
+
+  const filtered = students.filter(
+    (s) =>
+      s.name.toLowerCase().includes(query.toLowerCase()) ||
+      s.email.toLowerCase().includes(query.toLowerCase())
+  );
 
   function toggleSuspend(id: string) {
     setStudents((prev) =>
@@ -25,11 +60,32 @@ export default function AdminStudentsPage() {
     show("Student status updated", "info");
   }
 
+  async function promoteToTutor(id: string) {
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, role: "TUTOR" }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        show(err.error || "Failed to promote student", "error");
+        return;
+      }
+      show("Student successfully promoted to Tutor", "success");
+      fetchStudents();
+    } catch {
+      show("Network error while updating role", "error");
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">Manage students</h1>
-        <p className="text-body-md text-muted-text mt-1">{students.length} students on the platform.</p>
+        <p className="text-body-md text-muted-text mt-1">
+          {isLoading ? "Loading students..." : `${students.length} students on the platform.`}
+        </p>
       </div>
 
       <div className="relative max-w-sm">
@@ -67,18 +123,44 @@ export default function AdminStudentsPage() {
                 <TD>{s.coursesEnrolled}</TD>
                 <TD>{s.testsTaken}</TD>
                 <TD>{s.avgScore}%</TD>
-                <TD><Badge tone={s.status === "active" ? "success" : "error"} className="capitalize">{s.status}</Badge></TD>
                 <TD>
-                  <Button size="sm" variant="secondary" onClick={() => toggleSuspend(s.id)}>
-                    {s.status === "active" ? <><Ban className="h-3.5 w-3.5" /> Suspend</> : <><RotateCcw className="h-3.5 w-3.5" /> Reactivate</>}
-                  </Button>
+                  <Badge tone={s.status === "active" ? "success" : "error"} className="capitalize">
+                    {s.status}
+                  </Badge>
+                </TD>
+                <TD>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button size="sm" variant="secondary" onClick={() => toggleSuspend(s.id)}>
+                      {s.status === "active" ? (
+                        <>
+                          <Ban className="h-3.5 w-3.5" /> Suspend
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw className="h-3.5 w-3.5" /> Reactivate
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => promoteToTutor(s.id)}
+                      title="Promote to Tutor"
+                    >
+                      <GraduationCap className="h-3.5 w-3.5" /> Make Tutor
+                    </Button>
+                  </div>
                 </TD>
               </TR>
             ))}
           </tbody>
         </Table>
       ) : (
-        <EmptyState icon={Users} title="No students found" description="Try a different search term." />
+        <EmptyState
+          icon={Users}
+          title={isLoading ? "Loading students..." : "No students found"}
+          description={isLoading ? "Please wait while we fetch students." : "Try a different search term."}
+        />
       )}
     </div>
   );

@@ -5,9 +5,10 @@ import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
-interface CourseFormValues {
+export interface CourseFormValues {
   code: string;
   title: string;
+  description?: string;
 }
 
 // T3. CREATE / EDIT COURSE SCREEN (modal)
@@ -35,8 +36,9 @@ export function CourseFormModal({
       onSave({
         code: String(form.get("code") || ""),
         title: String(form.get("title") || ""),
+        description: String(form.get("description") || ""),
       });
-    }, 700);
+    }, 300);
   }
 
   return (
@@ -44,6 +46,7 @@ export function CourseFormModal({
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Input name="code" label="Course code" placeholder="e.g. MTH 101" defaultValue={initialValues?.code} required />
         <Input name="title" label="Course title" placeholder="e.g. Elementary Mathematics I" defaultValue={initialValues?.title} required />
+        <Input name="description" label="Description (optional)" placeholder="e.g. Introductory calculus and algebra" defaultValue={initialValues?.description} />
         <div className="flex gap-3 mt-2">
           <Button type="button" variant="secondary" fullWidth onClick={onClose}>
             Cancel
