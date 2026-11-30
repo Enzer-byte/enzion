@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import { Logo } from "@/components/common/Logo";
 import { Avatar } from "@/components/ui/Avatar";
-import { currentUser, notifications } from "@/lib/constants/mock-data";
 
 const navLinks = [
   { href: "/dashboard", label: "Dashboard" },
@@ -16,10 +15,60 @@ const navLinks = [
   { href: "/profile", label: "Profile" },
 ];
 
+interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
 export function StudentTopNav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadData() {
+      try {
+        const [meRes, resultsRes] = await Promise.allSettled([
+          fetch("/api/auth/me"),
+          fetch("/api/results"),
+        ]);
+
+        if (meRes.status === "fulfilled" && meRes.value.ok) {
+          const data = await meRes.value.json();
+          if (isMounted) {
+            setUser(data.user || {
+              id: data.id,
+              name: data.name,
+              email: data.email,
+              role: data.role,
+            });
+          }
+        }
+
+        if (resultsRes.status === "fulfilled" && resultsRes.value.ok) {
+          const resultsData = await resultsRes.value.json();
+          if (isMounted && Array.isArray(resultsData.results)) {
+            // Unread count based on recent submitted results
+            const recentSubmissions = resultsData.results.filter((r: { status: string }) => r.status === "SUBMITTED");
+            setUnreadCount(Math.min(recentSubmissions.length, 3));
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load student nav data:", err);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-40 bg-surface-bright/95 backdrop-blur border-b border-border-subtle">
@@ -60,8 +109,8 @@ export function StudentTopNav() {
               <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-error" />
             )}
           </Link>
-          <Link href="/profile" className="hidden sm:block">
-            <Avatar name={currentUser.name} size="sm" />
+          <Link href="/profile" className="hidden sm:block" title={user?.name || "Profile"}>
+            <Avatar name={user?.name || "Student"} size="sm" />
           </Link>
           <button
             className="md:hidden h-10 w-10 flex items-center justify-center rounded-full hover:bg-surface-container-low"

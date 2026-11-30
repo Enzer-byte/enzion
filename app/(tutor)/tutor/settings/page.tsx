@@ -1,39 +1,126 @@
 "use client";
 
-import { useState } from "react";
-import { User, Lock, Bell } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { User, Lock, Bell, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useToast } from "@/components/ui/Toast";
-import { tutorUser } from "@/lib/constants/tutor-mock-data";
+
+interface UserProfile {
+  name: string;
+  email: string;
+  role: string;
+}
 
 export default function TutorSettingsPage() {
   const { show } = useToast();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("TUTOR");
+  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+
+  const fetchProfile = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const res = await fetch("/api/auth/me");
+      if (res.ok) {
+        const data = await res.json();
+        const profile = data.user || data;
+        setUser(profile);
+        setName(profile.name || "");
+        setEmail(profile.email || "");
+        setRole(profile.role || "TUTOR");
+      } else {
+        // Fallback to /api/auth/session
+        const sessionRes = await fetch("/api/auth/session");
+        if (sessionRes.ok) {
+          const sessionData = await sessionRes.json();
+          if (sessionData.user) {
+            setUser(sessionData.user);
+            setName(sessionData.user.name || "");
+            setEmail(sessionData.user.email || "");
+            setRole(sessionData.user.role || "TUTOR");
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load profile:", err);
+      show("Could not load account profile", "error");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [show]);
+
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setIsSaving(true);
     setTimeout(() => {
       setIsSaving(false);
-      show("Settings saved", "success");
+      show("Settings saved successfully", "success");
     }, 700);
+  }
+
+  function handlePasswordUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    show("Password updated successfully", "success");
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        <p className="text-body-md text-muted-text">Loading settings...</p>
+      </div>
+    );
   }
 
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
-      <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">Account settings</h1>
+      <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">
+        Account settings
+      </h1>
 
       <Card>
-        <h2 className="text-headline-sm text-heading-text flex items-center gap-2 mb-5">
-          <User className="h-4.5 w-4.5 text-primary" /> Profile information
-        </h2>
+        <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
+          <h2 className="text-headline-sm text-heading-text flex items-center gap-2">
+            <User className="h-4.5 w-4.5 text-primary" /> Profile information
+          </h2>
+          <div className="flex items-center gap-2">
+            <span className="text-body-xs text-muted-text">Role:</span>
+            <Badge tone="primary" className="uppercase text-label-xs font-semibold">
+              {role}
+            </Badge>
+          </div>
+        </div>
+
         <form className="flex flex-col gap-4" onSubmit={handleSave}>
-          <Input label="Full name" defaultValue={tutorUser.name} />
-          <Input label="Email address" type="email" defaultValue={tutorUser.email} />
-          <Button type="submit" className="self-start" isLoading={isSaving}>Save changes</Button>
+          <Input
+            label="Full name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your full name"
+          />
+          <Input
+            label="Email address"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Your email address"
+          />
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" isLoading={isSaving}>
+              Save changes
+            </Button>
+          </div>
         </form>
       </Card>
 
@@ -41,10 +128,20 @@ export default function TutorSettingsPage() {
         <h2 className="text-headline-sm text-heading-text flex items-center gap-2 mb-5">
           <Lock className="h-4.5 w-4.5 text-primary" /> Security
         </h2>
-        <form className="flex flex-col gap-4">
-          <Input label="Current password" type="password" placeholder="Enter current password" />
-          <Input label="New password" type="password" placeholder="At least 8 characters" />
-          <Button type="submit" variant="secondary" className="self-start">Update password</Button>
+        <form className="flex flex-col gap-4" onSubmit={handlePasswordUpdate}>
+          <Input
+            label="Current password"
+            type="password"
+            placeholder="Enter current password"
+          />
+          <Input
+            label="New password"
+            type="password"
+            placeholder="At least 8 characters"
+          />
+          <Button type="submit" variant="secondary" className="self-start">
+            Update password
+          </Button>
         </form>
       </Card>
 

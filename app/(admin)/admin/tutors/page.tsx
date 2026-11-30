@@ -1,39 +1,95 @@
 "use client";
 
-import { useState } from "react";
-import { Search, GraduationCap, Check, X } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import { Search, GraduationCap, Check, X, Shield, ArrowDownCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Table, THead, TH, TR, TD } from "@/components/tables/Table";
 import { useToast } from "@/components/ui/Toast";
-import { adminTutors as initialTutors } from "@/lib/constants/admin-mock-data";
+
+type Tutor = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  courses: number;
+  students: number;
+  status: "active" | "pending" | "suspended";
+  joined: string;
+};
 
 const statusTone = { active: "success", pending: "warning", suspended: "error" } as const;
 
-// A2. MANAGE TUTORS SCREEN
 export default function AdminTutorsPage() {
-  const [tutors, setTutors] = useState(initialTutors);
+  const [tutors, setTutors] = useState<Tutor[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
   const { show } = useToast();
 
-  const filtered = tutors.filter((t) => t.name.toLowerCase().includes(query.toLowerCase()) || t.email.toLowerCase().includes(query.toLowerCase()));
+  const fetchTutors = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/users?role=TUTOR");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.users)) {
+          setTutors(data.users);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch tutors:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTutors();
+  }, [fetchTutors]);
+
+  const filtered = tutors.filter(
+    (t) =>
+      t.name.toLowerCase().includes(query.toLowerCase()) ||
+      t.email.toLowerCase().includes(query.toLowerCase())
+  );
 
   function approve(id: string) {
     setTutors((prev) => prev.map((t) => (t.id === id ? { ...t, status: "active" } : t)));
     show("Tutor approved", "success");
   }
+
   function suspend(id: string) {
     setTutors((prev) => prev.map((t) => (t.id === id ? { ...t, status: "suspended" } : t)));
     show("Tutor suspended", "info");
+  }
+
+  async function handleRoleChange(id: string, newRole: "STUDENT" | "ADMIN") {
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, role: newRole }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        show(err.error || "Failed to update role", "error");
+        return;
+      }
+      show(`Tutor role updated to ${newRole}`, "success");
+      fetchTutors();
+    } catch {
+      show("Network error while updating role", "error");
+    }
   }
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">Manage tutors</h1>
-        <p className="text-body-md text-muted-text mt-1">{tutors.length} tutors on the platform.</p>
+        <p className="text-body-md text-muted-text mt-1">
+          {isLoading ? "Loading tutors..." : `${tutors.length} tutors on the platform.`}
+        </p>
       </div>
 
       <div className="relative max-w-sm">
@@ -71,26 +127,54 @@ export default function AdminTutorsPage() {
                 <TD>{t.courses}</TD>
                 <TD>{t.students}</TD>
                 <TD>{t.joined}</TD>
-                <TD><Badge tone={statusTone[t.status]} className="capitalize">{t.status}</Badge></TD>
                 <TD>
-                  {t.status === "pending" ? (
-                    <Button size="sm" onClick={() => approve(t.id)}>
-                      <Check className="h-3.5 w-3.5" /> Approve
+                  <Badge tone={statusTone[t.status] || "neutral"} className="capitalize">
+                    {t.status}
+                  </Badge>
+                </TD>
+                <TD>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {t.status === "pending" ? (
+                      <Button size="sm" onClick={() => approve(t.id)}>
+                        <Check className="h-3.5 w-3.5" /> Approve
+                      </Button>
+                    ) : t.status === "active" ? (
+                      <Button size="sm" variant="secondary" onClick={() => suspend(t.id)}>
+                        <X className="h-3.5 w-3.5" /> Suspend
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => approve(t.id)}>
+                        Reactivate
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleRoleChange(t.id, "STUDENT")}
+                      title="Demote to Student"
+                    >
+                      <ArrowDownCircle className="h-3.5 w-3.5" /> Demote
                     </Button>
-                  ) : t.status === "active" ? (
-                    <Button size="sm" variant="secondary" onClick={() => suspend(t.id)}>
-                      <X className="h-3.5 w-3.5" /> Suspend
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleRoleChange(t.id, "ADMIN")}
+                      title="Promote to Admin"
+                    >
+                      <Shield className="h-3.5 w-3.5" /> Make Admin
                     </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => approve(t.id)}>Reactivate</Button>
-                  )}
+                  </div>
                 </TD>
               </TR>
             ))}
           </tbody>
         </Table>
       ) : (
-        <EmptyState icon={GraduationCap} title="No tutors found" description="Try a different search term." />
+        <EmptyState
+          icon={GraduationCap}
+          title={isLoading ? "Loading tutors..." : "No tutors found"}
+          description={isLoading ? "Please wait while we fetch tutors." : "Try a different search term."}
+        />
       )}
     </div>
   );

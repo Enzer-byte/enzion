@@ -1,20 +1,97 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, TrendingUp, Target, Award } from "lucide-react";
+import { ArrowLeft, TrendingUp, Target, Award, Loader2, FileQuestion } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressLineChart } from "@/components/charts/ProgressLineChart";
-import { progressHistory } from "@/lib/constants/mock-data";
 
-// 22. PROGRESS-OVER-TIME SCREEN
+interface AttemptItem {
+  id: string;
+  score: number;
+  status: string;
+  submittedAt: string | null;
+  startedAt: string;
+  exam: {
+    title: string;
+  };
+}
+
 export default function ResultsAnalyticsPage() {
-  const latest = progressHistory[progressHistory.length - 1].score;
-  const first = progressHistory[0].score;
-  const change = latest - first;
+  const [attempts, setAttempts] = useState<AttemptItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const weakTopics = [
-    { topic: "Trigonometric Identities", accuracy: 42 },
-    { topic: "Quadratic Equations", accuracy: 58 },
-    { topic: "Comprehension Passages", accuracy: 65 },
-  ];
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadData() {
+      try {
+        setIsLoading(true);
+        const res = await fetch("/api/results");
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted) {
+            setAttempts(data.results || []);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load results for analytics:", err);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        <p className="text-body-md text-muted-text">Calculating score trends...</p>
+      </div>
+    );
+  }
+
+  // Filter completed attempts in chronological order
+  const completedAttempts = attempts
+    .filter((a) => a.status === "SUBMITTED" || a.status === "EXPIRED")
+    .reverse();
+
+  if (completedAttempts.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Link href="/results" className="flex items-center gap-1.5 text-label-md text-muted-text hover:text-body-text w-fit">
+          <ArrowLeft className="h-4 w-4" /> Back to results
+        </Link>
+        <EmptyState
+          icon={FileQuestion}
+          title="No analytics yet"
+          description="Complete at least one practice test to start tracking your score trends over time."
+          actionLabel="Browse courses"
+          onAction={() => (window.location.href = "/courses")}
+        />
+      </div>
+    );
+  }
+
+  const chartData = completedAttempts.map((a, idx) => ({
+    date: a.submittedAt
+      ? new Date(a.submittedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      : `Test ${idx + 1}`,
+    score: a.score,
+  }));
+
+  const latestScore = completedAttempts[completedAttempts.length - 1].score;
+  const firstScore = completedAttempts[0].score;
+  const change = latestScore - firstScore;
 
   return (
     <div className="flex flex-col gap-6">
@@ -30,45 +107,30 @@ export default function ResultsAnalyticsPage() {
       <div className="grid sm:grid-cols-3 gap-4">
         <Card>
           <TrendingUp className="h-5 w-5 text-primary mb-2" />
-          <p className="text-headline-md text-heading-text">{change >= 0 ? "+" : ""}{change}%</p>
+          <p className="text-headline-md text-heading-text">
+            {change >= 0 ? "+" : ""}
+            {change}%
+          </p>
           <p className="text-body-sm text-muted-text">Change since your first test</p>
         </Card>
         <Card>
           <Target className="h-5 w-5 text-primary mb-2" />
-          <p className="text-headline-md text-heading-text">{latest}%</p>
+          <p className="text-headline-md text-heading-text">{latestScore}%</p>
           <p className="text-body-sm text-muted-text">Most recent score</p>
         </Card>
         <Card>
           <Award className="h-5 w-5 text-primary mb-2" />
-          <p className="text-headline-md text-heading-text">{progressHistory.length}</p>
-          <p className="text-body-sm text-muted-text">Tests taken this month</p>
+          <p className="text-headline-md text-heading-text">{completedAttempts.length}</p>
+          <p className="text-body-sm text-muted-text">Tests completed</p>
         </Card>
       </div>
 
       <Card>
         <h3 className="text-headline-sm text-heading-text mb-1">Score trend</h3>
-        <p className="text-body-sm text-muted-text mb-4">Across your last {progressHistory.length} mock tests</p>
-        <ProgressLineChart data={progressHistory} />
-      </Card>
-
-      <Card>
-        <h3 className="text-headline-sm text-heading-text mb-4">Topics to focus on</h3>
-        <div className="flex flex-col gap-4">
-          {weakTopics.map((t) => (
-            <div key={t.topic}>
-              <div className="flex justify-between mb-1.5">
-                <span className="text-body-sm text-body-text">{t.topic}</span>
-                <span className="text-label-md text-heading-text">{t.accuracy}%</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-error/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-error/60"
-                  style={{ width: `${t.accuracy}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+        <p className="text-body-sm text-muted-text mb-4">
+          Across your last {completedAttempts.length} mock tests
+        </p>
+        <ProgressLineChart data={chartData} />
       </Card>
     </div>
   );

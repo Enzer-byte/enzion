@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,7 +15,6 @@ import {
 import { clsx } from "clsx";
 import { Logo } from "@/components/common/Logo";
 import { Avatar } from "@/components/ui/Avatar";
-import { tutorUser } from "@/lib/constants/tutor-mock-data";
 
 const navLinks = [
   { href: "/tutor/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -27,6 +27,16 @@ const navLinks = [
 
 export function TutorSidebar() {
   const pathname = usePathname();
+  const [userName, setUserName] = useState("Tutor");
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user?.name) setUserName(data.user.name);
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <aside className="hidden lg:flex flex-col w-[260px] shrink-0 h-screen sticky top-0 border-r border-border-subtle bg-white">
@@ -57,9 +67,9 @@ export function TutorSidebar() {
       </nav>
 
       <div className="p-4 border-t border-border-subtle flex items-center gap-3">
-        <Avatar name={tutorUser.name} size="sm" />
+        <Avatar name={userName} size="sm" />
         <div className="min-w-0">
-          <p className="text-label-md text-heading-text truncate">{tutorUser.name}</p>
+          <p className="text-label-md text-heading-text truncate">{userName}</p>
           <p className="text-body-sm text-muted-text truncate">Tutor</p>
         </div>
         <Link href="/tutor/settings" className="ml-auto text-muted-text hover:text-body-text">

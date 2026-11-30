@@ -1,26 +1,103 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Circle, Flag, AlertTriangle } from "lucide-react";
+import { CheckCircle2, Circle, Flag, AlertTriangle, FileQuestion, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useExamSession } from "@/lib/hooks/useExamSession";
-import { examsById, sampleQuestions } from "@/lib/constants/mock-data";
-import { FileQuestion } from "lucide-react";
 import { clsx } from "clsx";
+
+interface QuestionItem {
+  id: string;
+  text: string;
+}
+
+interface ExamData {
+  id: string;
+  title: string;
+  examQuestions?: Array<{
+    question: {
+      id: string;
+      text: string;
+    };
+  }>;
+}
+
+interface AttemptData {
+  id: string;
+  responses: Array<{ questionId: string; selectedIndex: number }>;
+}
 
 // 17. QUESTION REVIEW SCREEN (before submit) + 18. SUBMIT CONFIRMATION MODAL
 export default function ExamReviewPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const exam = examsById[params.id];
-  const questions = sampleQuestions;
-  const { state, answeredCount, clearSession } = useExamSession(params.id, questions.length);
+
+  const [exam, setExam] = useState<ExamData | null>(null);
+  const [attempt, setAttempt] = useState<AttemptData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      try {
+        setIsLoading(true);
+        const [examRes, attemptRes] = await Promise.all([
+          fetch(`/api/exams/${params.id}`),
+          fetch(`/api/exams/${params.id}/attempts`, { method: "POST" }),
+        ]);
+
+        if (examRes.ok && attemptRes.ok) {
+          const examJson = await examRes.json();
+          const attemptJson = await attemptRes.json();
+          if (isMounted) {
+            setExam(examJson.exam);
+            setAttempt(attemptJson.attempt);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load review data:", err);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    if (params.id) {
+      loadData();
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [params.id]);
+
+  const questions: QuestionItem[] = useMemo(() => {
+    if (!exam?.examQuestions) return [];
+    return exam.examQuestions.map((eq) => ({
+      id: eq.question.id,
+      text: eq.question.text,
+    }));
+  }, [exam]);
+
+  const { state, answeredCount, submitAttempt } = useExamSession(params.id, {
+    attemptId: attempt?.id,
+    questions,
+    initialResponses: attempt?.responses,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        <p className="text-body-md text-muted-text">Loading exam review...</p>
+      </div>
+    );
+  }
 
   if (!exam) {
     return (
@@ -36,12 +113,16 @@ export default function ExamReviewPage() {
 
   const unanswered = questions.length - answeredCount;
 
-  function handleSubmit() {
-    setIsSubmitting(true);
-    setTimeout(() => {
+  async function handleSubmit() {
+    try {
+      setIsSubmitting(true);
+      const submitted = await submitAttempt();
+      setShowConfirm(false);
+      router.push(`/results/${submitted.id}`);
+    } catch (err) {
+      console.error("Submit from review failed:", err);
       setIsSubmitting(false);
-      router.push(`/exam/${exam.id}/submitted`);
-    }, 1000);
+    }
   }
 
   return (
@@ -64,12 +145,12 @@ export default function ExamReviewPage() {
 
       <div className="flex flex-col gap-2">
         {questions.map((q, i) => {
-          const answered = state.answers[i] !== undefined;
+          const answered = state.answers[i] !== undefined && state.answers[i] !== null;
           const flagged = state.flagged.includes(i);
           return (
             <button
               key={q.id}
-              onClick={() => router.push(`/exam/${exam.id}?q=${i}`)}
+              onClick={() => router.push(`/exam/${exam.id}`)}
               className="flex items-center justify-between gap-3 card-elevated card-elevated-hover p-4 text-left"
             >
               <div className="flex items-center gap-3">

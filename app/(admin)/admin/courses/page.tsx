@@ -1,22 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, BookOpen } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Table, THead, TH, TR, TD } from "@/components/tables/Table";
-import { adminCourses } from "@/lib/constants/admin-mock-data";
 
-// A4. MANAGE COURSES SCREEN
+type CourseItem = {
+  id: string;
+  code: string;
+  title: string;
+  tutor: string;
+  studentCount?: number;
+  enrollmentCount?: number;
+  examCount?: number;
+  status?: string;
+};
+
 export default function AdminCoursesPage() {
+  const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const filtered = adminCourses.filter((c) => c.title.toLowerCase().includes(query.toLowerCase()) || c.code.toLowerCase().includes(query.toLowerCase()));
+
+  useEffect(() => {
+    async function loadCourses() {
+      try {
+        const res = await fetch("/api/courses");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.courses)) {
+            setCourses(data.courses);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load courses:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadCourses();
+  }, []);
+
+  const filtered = courses.filter(
+    (c) =>
+      c.title.toLowerCase().includes(query.toLowerCase()) ||
+      c.code.toLowerCase().includes(query.toLowerCase())
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-headline-lg-mobile md:text-headline-lg text-heading-text">Manage courses</h1>
-        <p className="text-body-md text-muted-text mt-1">All courses across every tutor.</p>
+        <p className="text-body-md text-muted-text mt-1">
+          {isLoading ? "Loading courses..." : "All courses across every tutor."}
+        </p>
       </div>
 
       <div className="relative max-w-sm">
@@ -39,22 +76,35 @@ export default function AdminCoursesPage() {
             <TH>Status</TH>
           </THead>
           <tbody>
-            {filtered.map((c) => (
-              <TR key={c.id}>
-                <TD>
-                  <p className="text-heading-text font-medium">{c.title}</p>
-                  <p className="text-body-sm text-muted-text">{c.code}</p>
-                </TD>
-                <TD>{c.tutor}</TD>
-                <TD>{c.students}</TD>
-                <TD>{c.exams}</TD>
-                <TD><Badge tone={c.status === "active" ? "success" : "neutral"} className="capitalize">{c.status}</Badge></TD>
-              </TR>
-            ))}
+            {filtered.map((c) => {
+              const students = c.studentCount ?? c.enrollmentCount ?? 0;
+              const exams = c.examCount ?? 0;
+              const status = c.status || "active";
+              return (
+                <TR key={c.id}>
+                  <TD>
+                    <p className="text-heading-text font-medium">{c.title}</p>
+                    <p className="text-body-sm text-muted-text">{c.code}</p>
+                  </TD>
+                  <TD>{c.tutor}</TD>
+                  <TD>{students}</TD>
+                  <TD>{exams}</TD>
+                  <TD>
+                    <Badge tone={status === "active" ? "success" : "neutral"} className="capitalize">
+                      {status}
+                    </Badge>
+                  </TD>
+                </TR>
+              );
+            })}
           </tbody>
         </Table>
       ) : (
-        <EmptyState icon={BookOpen} title="No courses found" description="Try a different search term." />
+        <EmptyState
+          icon={BookOpen}
+          title={isLoading ? "Loading courses..." : "No courses found"}
+          description={isLoading ? "Please wait while we fetch courses." : "Try a different search term."}
+        />
       )}
     </div>
   );

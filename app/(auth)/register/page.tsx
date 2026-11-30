@@ -12,22 +12,43 @@ import { Button } from "@/components/ui/Button";
 export default function RegisterPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password, role: "STUDENT" }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to create account.");
+      }
+
       router.push("/verify-email");
-    }, 900);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create account.");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
     <AuthLayout title="Create your account" subtitle="Join your fellowship's CBT practice program.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <Input label="Full name" placeholder="Grace Adeyemi" required />
-        <Input label="Email address" type="email" placeholder="you@example.com" required />
-        <Input label="Password" type="password" placeholder="At least 8 characters" required hint="Use 8+ characters with a mix of letters and numbers." />
+        <Input label="Full name" placeholder="Grace Adeyemi" required value={name} onChange={(e) => setName(e.target.value)} />
+        <Input label="Email address" type="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input label="Password" type="password" placeholder="At least 8 characters" required value={password} onChange={(e) => setPassword(e.target.value)} hint="Use 8+ characters with a mix of letters and numbers." />
+        {error && <p className="text-body-sm text-error">{error}</p>}
         <Checkbox label="I agree to the Terms and Privacy Policy" required />
         <Button type="submit" fullWidth size="lg" isLoading={isLoading}>
           Create account

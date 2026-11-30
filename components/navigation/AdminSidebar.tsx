@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,7 +18,6 @@ import {
 import { clsx } from "clsx";
 import { Logo } from "@/components/common/Logo";
 import { Avatar } from "@/components/ui/Avatar";
-import { adminUser } from "@/lib/constants/admin-mock-data";
 
 const navLinks = [
   { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -33,6 +33,23 @@ const navLinks = [
 
 export function AdminSidebar() {
   const pathname = usePathname();
+  const [adminProfile, setAdminProfile] = useState<{ name: string; email: string; role: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          setAdminProfile(data.user);
+        } else if (data?.name) {
+          setAdminProfile(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const adminName = adminProfile?.name || "Administrator";
+  const adminRole = adminProfile?.role === "ADMIN" ? "Administrator" : adminProfile?.role || "Administrator";
 
   return (
     <aside className="hidden lg:flex flex-col w-[260px] shrink-0 h-screen sticky top-0 border-r border-border-subtle bg-white">
@@ -63,10 +80,10 @@ export function AdminSidebar() {
       </nav>
 
       <div className="p-4 border-t border-border-subtle flex items-center gap-3">
-        <Avatar name={adminUser.name} size="sm" />
+        <Avatar name={adminName} size="sm" />
         <div className="min-w-0">
-          <p className="text-label-md text-heading-text truncate">{adminUser.name}</p>
-          <p className="text-body-sm text-muted-text truncate">Administrator</p>
+          <p className="text-label-md text-heading-text truncate">{adminName}</p>
+          <p className="text-body-sm text-muted-text truncate">{adminRole}</p>
         </div>
         <Link href="/admin/settings" className="ml-auto text-muted-text hover:text-body-text">
           <Settings className="h-4.5 w-4.5" />
