@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import { Trash2, Plus, CheckCircle2, Circle } from "lucide-react";
+import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { questionCategories, tutorCourses } from "@/lib/constants/tutor-mock-data";
+import { clsx } from "clsx";
+
+interface QuestionFormProps {
+  initialValues?: {
+    text: string;
+    options: string[];
+    correctIndex: number;
+    category: string;
+    difficulty: "Easy" | "Medium" | "Hard";
+    course: string;
+  };
+  onSubmit: (values: NonNullable<QuestionFormProps["initialValues"]>) => void;
+  submitLabel: string;
+}
+
+// T5. CREATE / EDIT QUESTION SCREEN (shared form)
+export function QuestionForm({ initialValues, onSubmit, submitLabel }: QuestionFormProps) {
+  const [text, setText] = useState(initialValues?.text ?? "");
+  const [options, setOptions] = useState<string[]>(initialValues?.options ?? ["", "", "", ""]);
+  const [correctIndex, setCorrectIndex] = useState(initialValues?.correctIndex ?? 0);
+  const [category, setCategory] = useState(initialValues?.category ?? questionCategories[0].name);
+  const [difficulty, setDifficulty] = useState<"Easy" | "Medium" | "Hard">(initialValues?.difficulty ?? "Medium");
+  const [course, setCourse] = useState(initialValues?.course ?? tutorCourses[0].code);
+  const [isSaving, setIsSaving] = useState(false);
+
+  function updateOption(i: number, value: string) {
+    setOptions((prev) => prev.map((o, idx) => (idx === i ? value : o)));
+  }
+
+  function addOption() {
+    if (options.length < 6) setOptions((prev) => [...prev, ""]);
+  }
+
+  function removeOption(i: number) {
+    if (options.length <= 2) return;
+    setOptions((prev) => prev.filter((_, idx) => idx !== i));
+    if (correctIndex === i) setCorrectIndex(0);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setIsSaving(true);
+    setTimeout(() => {
+      setIsSaving(false);
+      onSubmit({ text, options, correctIndex, category, difficulty, course });
+    }, 700);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <Card>
+        <Input
+          label="Question text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Type the question here..."
+          required
+        />
+      </Card>
+
+      <Card>
+        <p className="text-label-md text-heading-text mb-3">Answer options</p>
+        <p className="text-body-sm text-muted-text mb-4">Click the circle to mark the correct answer.</p>
+        <div className="flex flex-col gap-3">
+          {options.map((opt, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCorrectIndex(i)}
+                aria-label={`Mark option ${i + 1} correct`}
+              >
+                {correctIndex === i ? (
+                  <CheckCircle2 className="h-5 w-5 text-success" />
+                ) : (
+                  <Circle className="h-5 w-5 text-muted-text" />
+                )}
+              </button>
+              <input
+                value={opt}
+                onChange={(e) => updateOption(i, e.target.value)}
+                placeholder={`Option ${i + 1}`}
+                className="flex-1 rounded-input border border-border-subtle px-4 py-2.5 text-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40 focus:border-primary-container"
+                required
+              />
+              {options.length > 2 && (
+                <button type="button" onClick={() => removeOption(i)} className="text-muted-text hover:text-error" aria-label="Remove option">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        {options.length < 6 && (
+          <Button type="button" variant="ghost" size="sm" className="mt-3" onClick={addOption}>
+            <Plus className="h-4 w-4" /> Add option
+          </Button>
+        )}
+      </Card>
+
+      <Card>
+        <div className="grid sm:grid-cols-3 gap-4">
+          <div>
+            <label className="text-label-md text-heading-text mb-1.5 block">Course</label>
+            <select
+              value={course}
+              onChange={(e) => setCourse(e.target.value)}
+              className="w-full rounded-input border border-border-subtle px-3 py-2.5 text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+            >
+              {tutorCourses.map((c) => (
+                <option key={c.id} value={c.code}>{c.code}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-label-md text-heading-text mb-1.5 block">Category</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full rounded-input border border-border-subtle px-3 py-2.5 text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+            >
+              {questionCategories.map((c) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-label-md text-heading-text mb-1.5 block">Difficulty</label>
+            <div className="flex gap-1 bg-surface-container-low rounded-button p-1">
+              {(["Easy", "Medium", "Hard"] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDifficulty(d)}
+                  className={clsx(
+                    "flex-1 px-2 py-1.5 rounded-button text-label-sm transition-colors",
+                    difficulty === d ? "bg-white text-primary shadow-level-1" : "text-muted-text"
+                  )}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Button type="submit" size="lg" className="self-start" isLoading={isSaving}>
+        {submitLabel}
+      </Button>
+    </form>
+  );
+}

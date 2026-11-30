@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-body-text font-sans;
+  }
+  /* Visible keyboard focus everywhere — accessibility floor */
+  *:focus-visible {
+    outline: 2px solid #F97316;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  h1, h2, h3, h4 {
+    @apply text-heading-text;
+  }
+}
+
+@layer utilities {
+  .container-max {
+    @apply max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop;
+  }
+  .card-elevated {
+    @apply bg-surface-container-lowest border border-border-subtle rounded-card shadow-level-1;
+  }
+  .card-elevated-hover {
+    @apply transition-all duration-150 hover:shadow-level-2 hover:border-primary-container/20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
