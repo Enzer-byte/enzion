@@ -97,9 +97,11 @@ async function waitForServer(timeoutMs = 30000) {
 
 function startNextServer() {
   const logs = [];
-  const child = spawn("npx", ["next", "start", "-p", String(port)], {
+  const nextBin = path.resolve(process.cwd(), "node_modules/next/dist/bin/next");
+  const child = spawn(process.execPath, [nextBin, "start", "-p", String(port)], {
     cwd: process.cwd(),
     env: { ...process.env },
+    detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -110,20 +112,37 @@ function startNextServer() {
 }
 
 async function stopServer(child) {
-  if (!child || child.exitCode !== null) return;
-  child.kill("SIGTERM");
-  await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      if (child.exitCode === null) {
-        child.kill("SIGKILL");
-      }
-      resolve();
-    }, 5000);
-    child.once("exit", () => {
-      clearTimeout(timer);
-      resolve();
+  if (!child) return;
+  const pid = child.pid;
+  const killGroup = (signal) => {
+    try {
+      if (pid) process.kill(-pid, signal);
+    } catch {
+      try {
+        child.kill(signal);
+      } catch {}
+    }
+  };
+
+  if (child.exitCode === null) {
+    killGroup("SIGTERM");
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (child.exitCode === null) {
+          killGroup("SIGKILL");
+        }
+        resolve();
+      }, 3000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
     });
-  });
+  }
+
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+  child.unref();
 }
 
 async function runSuite() {
