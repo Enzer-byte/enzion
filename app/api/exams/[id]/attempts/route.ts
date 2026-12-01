@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/session";
-import { toStudentSafeExam, toStudentSafeAttempt } from "@/lib/assessment";
+import {
+  toStudentSafeExam,
+  toStudentSafeAttempt,
+  buildAttemptQuestionOrder,
+  orderExamQuestionsByAttemptOrder,
+} from "@/lib/assessment";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 async function getExamForAttempt(session: any, examId: string) {
   const exam = await prisma.exam.findUnique({
@@ -60,7 +66,14 @@ export async function GET(request: Request, { params }: { params: { id: string }
   });
 
   const isStudent = session.user.role === "STUDENT";
-  const projectedExam = isStudent ? toStudentSafeExam(exam, true) : exam;
+  const orderedExam =
+    isStudent && attempts.length > 0 && attempts[0].questionOrder
+      ? {
+          ...exam,
+          examQuestions: orderExamQuestionsByAttemptOrder(exam.examQuestions, attempts[0].questionOrder),
+        }
+      : exam;
+  const projectedExam = isStudent ? toStudentSafeExam(orderedExam, true) : orderedExam;
   const projectedAttempts = isStudent ? attempts.map((a) => toStudentSafeAttempt(a, true)) : attempts;
 
   return NextResponse.json({ exam: projectedExam, attempts: projectedAttempts });
@@ -74,6 +87,16 @@ export async function POST(request: Request, { params }: { params: { id: string 
 
   if (session.user.role !== "STUDENT") {
     return NextResponse.json({ error: "Only students can start an exam attempt." }, { status: 403 });
+  }
+
+  const rate = checkRateLimit(
+    "exam:attempt:start",
+    `${session.user.id}:${getClientIp(request)}`,
+    30,
+    60_000
+  );
+  if (!rate.allowed) {
+    return rateLimitResponse(rate.retryAfterSeconds);
   }
 
   try {
@@ -106,8 +129,6 @@ export async function POST(request: Request, { params }: { params: { id: string 
       return NextResponse.json({ error: "You are not enrolled in this course." }, { status: 403 });
     }
 
-    const safeExam = toStudentSafeExam(exam, true);
-
     const existingAttempt = await prisma.examAttempt.findFirst({
       where: {
         examId: exam.id,
@@ -118,8 +139,18 @@ export async function POST(request: Request, { params }: { params: { id: string 
     });
 
     if (existingAttempt) {
+      const orderedExam = {
+        ...exam,
+        examQuestions: orderExamQuestionsByAttemptOrder(exam.examQuestions, existingAttempt.questionOrder),
+      };
+      const safeExam = toStudentSafeExam(orderedExam, true);
       return NextResponse.json({ attempt: existingAttempt, exam: safeExam, resumed: true }, { status: 200 });
     }
+
+    const questionOrder = buildAttemptQuestionOrder(
+      exam.examQuestions.map((eq) => eq.questionId),
+      exam.shuffleQuestions
+    );
 
     const attempt = await prisma.examAttempt.create({
       data: {
@@ -128,8 +159,15 @@ export async function POST(request: Request, { params }: { params: { id: string 
         totalQuestions: exam.examQuestions.length,
         status: "IN_PROGRESS",
         responses: [],
+        questionOrder: questionOrder as any,
       },
     });
+
+    const orderedExam = {
+      ...exam,
+      examQuestions: orderExamQuestionsByAttemptOrder(exam.examQuestions, questionOrder),
+    };
+    const safeExam = toStudentSafeExam(orderedExam, true);
 
     return NextResponse.json({ attempt, exam: safeExam, resumed: false }, { status: 201 });
   } catch (error) {

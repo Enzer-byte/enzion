@@ -14,9 +14,13 @@ import { useToast } from "@/components/ui/Toast";
 export default function AccountSettingsPage() {
   const { show } = useToast();
   const [isSaving, setIsSaving] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [user, setUser] = useState<{ id?: string; name: string; email: string; role: string } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -50,13 +54,60 @@ export default function AccountSettingsPage() {
     };
   }, []);
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.error || "Failed to save settings", "error");
+        return;
+      }
+      if (data.user) {
+        setUser(data.user);
+        setName(data.user.name || "");
+      }
       show("Settings saved", "success");
-    }, 700);
+    } catch {
+      show("Unable to save settings", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handlePasswordUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      show("New passwords do not match", "error");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.error || "Failed to update password", "error");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      show("Password updated", "success");
+    } catch {
+      show("Unable to update password", "error");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   }
 
   return (
@@ -89,7 +140,7 @@ export default function AccountSettingsPage() {
             label="Email address"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            disabled
             placeholder="Your email address"
           />
           <Button type="submit" className="self-start" isLoading={isSaving}>Save changes</Button>
@@ -100,11 +151,31 @@ export default function AccountSettingsPage() {
         <h2 className="text-headline-sm text-heading-text flex items-center gap-2 mb-5">
           <Lock className="h-4.5 w-4.5 text-primary" /> Security
         </h2>
-        <form className="flex flex-col gap-4">
-          <Input label="Current password" type="password" placeholder="Enter current password" />
-          <Input label="New password" type="password" placeholder="At least 8 characters" />
-          <Input label="Confirm new password" type="password" placeholder="Re-enter new password" />
-          <Button type="submit" variant="secondary" className="self-start">Update password</Button>
+        <form className="flex flex-col gap-4" onSubmit={handlePasswordUpdate}>
+          <Input
+            label="Current password"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Enter current password"
+          />
+          <Input
+            label="New password"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="At least 8 characters"
+          />
+          <Input
+            label="Confirm new password"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Re-enter new password"
+          />
+          <Button type="submit" variant="secondary" className="self-start" isLoading={isUpdatingPassword}>
+            Update password
+          </Button>
         </form>
       </Card>
 

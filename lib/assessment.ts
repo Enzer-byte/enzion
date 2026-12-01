@@ -129,3 +129,110 @@ export function normalizeResponses(rawResponses: unknown): NormalizedResponse[] 
     })
     .filter((r): r is NormalizedResponse => r !== null);
 }
+
+export type ProctoringEventType = "TAB_HIDDEN" | "WINDOW_BLUR" | "COPY_ATTEMPT";
+
+export interface ProctoringEvent {
+  type: ProctoringEventType;
+  timestamp: string;
+}
+
+const ALLOWED_PROCTORING_EVENT_TYPES = new Set<ProctoringEventType>([
+  "TAB_HIDDEN",
+  "WINDOW_BLUR",
+  "COPY_ATTEMPT",
+]);
+
+const MAX_PROCTORING_EVENTS = 200;
+
+/**
+ * Normalizes raw proctoring events, keeping only valid event types and ISO timestamps, capped at 200.
+ */
+export function normalizeProctoringEvents(raw: unknown): ProctoringEvent[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const normalized: ProctoringEvent[] = [];
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const type = typeof record.type === "string" ? record.type : "";
+    if (!ALLOWED_PROCTORING_EVENT_TYPES.has(type as ProctoringEventType)) {
+      continue;
+    }
+
+    const rawTimestamp = typeof record.timestamp === "string" ? record.timestamp.trim() : "";
+    if (!rawTimestamp) continue;
+
+    const parsedMs = Date.parse(rawTimestamp);
+    if (!Number.isFinite(parsedMs)) continue;
+
+    normalized.push({
+      type: type as ProctoringEventType,
+      timestamp: new Date(parsedMs).toISOString(),
+    });
+
+    if (normalized.length >= MAX_PROCTORING_EVENTS) {
+      break;
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Builds the question order for an attempt, using Fisher-Yates shuffle when shuffle is true.
+ */
+export function buildAttemptQuestionOrder(questionIds: string[], shuffle: boolean): string[] {
+  const copy = [...questionIds];
+  if (!shuffle) {
+    return copy;
+  }
+
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+
+  return copy;
+}
+
+/**
+ * Reorders examQuestions according to a stored questionOrder array, appending any missing IDs at the end.
+ */
+export function orderExamQuestionsByAttemptOrder<T extends { questionId: string }>(
+  examQuestions: T[],
+  questionOrder: unknown
+): T[] {
+  if (!Array.isArray(questionOrder) || questionOrder.length === 0) {
+    return examQuestions;
+  }
+
+  const byId = new Map<string, T>();
+  for (const eq of examQuestions) {
+    byId.set(eq.questionId, eq);
+  }
+
+  const ordered: T[] = [];
+  const seen = new Set<string>();
+
+  for (const rawId of questionOrder) {
+    if (typeof rawId !== "string") continue;
+    if (seen.has(rawId)) continue;
+    const match = byId.get(rawId);
+    if (match) {
+      ordered.push(match);
+      seen.add(rawId);
+    }
+  }
+
+  for (const eq of examQuestions) {
+    if (!seen.has(eq.questionId)) {
+      ordered.push(eq);
+    }
+  }
+
+  return ordered;
+}

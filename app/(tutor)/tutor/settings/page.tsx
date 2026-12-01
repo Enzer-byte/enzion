@@ -23,6 +23,9 @@ export default function TutorSettingsPage() {
   const [role, setRole] = useState("TUTOR");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -60,18 +63,54 @@ export default function TutorSettingsPage() {
     fetchProfile();
   }, [fetchProfile]);
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.error || "Failed to save settings", "error");
+        return;
+      }
+      if (data.user) {
+        setUser(data.user);
+        setName(data.user.name || "");
+      }
       show("Settings saved successfully", "success");
-    }, 700);
+    } catch {
+      show("Unable to save settings", "error");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  function handlePasswordUpdate(e: React.FormEvent) {
+  async function handlePasswordUpdate(e: React.FormEvent) {
     e.preventDefault();
-    show("Password updated successfully", "success");
+    setIsUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.error || "Failed to update password", "error");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      show("Password updated successfully", "success");
+    } catch {
+      show("Unable to update password", "error");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   }
 
   if (isLoading) {
@@ -113,7 +152,7 @@ export default function TutorSettingsPage() {
             label="Email address"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            disabled
             placeholder="Your email address"
           />
           <div className="flex items-center gap-3 pt-2">
@@ -132,14 +171,18 @@ export default function TutorSettingsPage() {
           <Input
             label="Current password"
             type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
             placeholder="Enter current password"
           />
           <Input
             label="New password"
             type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
             placeholder="At least 8 characters"
           />
-          <Button type="submit" variant="secondary" className="self-start">
+          <Button type="submit" variant="secondary" className="self-start" isLoading={isUpdatingPassword}>
             Update password
           </Button>
         </form>
