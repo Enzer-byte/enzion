@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node scripts/prisma-prepare.mjs && npx prisma db push --schema=prisma/schema.postgres.prisma && next build"
+}
