@@ -9,6 +9,7 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       DATABASE_URL: "file:./prisma/dev.db"
 
@@ -39,3 +40,6 @@ jobs:
 
       - name: Production Build
         run: npm run build
+
+      - name: Run Security & Integration Suite
+        run: npm run test:security

@@ -90,4 +90,40 @@ npx tsc --noEmit
 
 # Production Build
 npm run build
+
+# Security & RBAC Integration Suite
+npm run test:security
 ```
+
+---
+
+## Production Deployment
+
+### PostgreSQL Schema
+
+Local development uses SQLite (`prisma/schema.prisma`). For managed PostgreSQL (Neon, Supabase, or RDS), set `DATABASE_URL` to your PostgreSQL connection string and use `prisma/schema.postgres.prisma`:
+
+```bash
+npx prisma migrate deploy --schema=prisma/schema.postgres.prisma
+npx prisma generate --schema=prisma/schema.postgres.prisma
+```
+
+### Docker
+
+Build and run the multi-stage production container:
+
+```bash
+docker build -t enzion .
+docker run -p 3000:3000 \
+  -e DATABASE_URL="file:./prisma/dev.db" \
+  -e SESSION_SECRET="your-production-secret" \
+  -e NEXTAUTH_URL="https://your-domain.example" \
+  enzion
+```
+
+### Readiness Probe
+
+`GET /api/health` is an unauthenticated readiness endpoint that runs `SELECT 1` against the database:
+
+- **200 OK:** `{ "status": "ok", "database": "connected", "timestamp": "..." }`
+- **503 Service Unavailable:** `{ "status": "degraded", "database": "disconnected" }`

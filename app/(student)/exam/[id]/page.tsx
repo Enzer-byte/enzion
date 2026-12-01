@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Flag, ChevronLeft, ChevronRight, FileQuestion, Loader2, CheckCircle2 } from "lucide-react";
+import { Flag, ChevronLeft, ChevronRight, FileQuestion, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Radio } from "@/components/ui/Checkbox";
@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/Modal";
 import { QuestionNavPanel } from "@/components/exams/QuestionNavPanel";
 import { ExamTimer } from "@/components/exams/ExamTimer";
 import { useExamSession } from "@/lib/hooks/useExamSession";
+import type { ProctoringEvent, ProctoringEventType } from "@/lib/assessment";
 import { clsx } from "clsx";
 
 interface QuestionItem {
@@ -56,6 +57,9 @@ export default function ExamInterfacePage() {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isSubmittingManual, setIsSubmittingManual] = useState(false);
 
+  const pendingEventsRef = useRef<ProctoringEvent[]>([]);
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Fetch live exam and start/resume attempt
   useEffect(() => {
     let isMounted = true;
@@ -87,9 +91,10 @@ export default function ExamInterfacePage() {
 
         const attemptJson = await attemptRes.json();
         const loadedAttempt: AttemptData = attemptJson.attempt;
+        const attemptExam: ExamData = attemptJson.exam || loadedExam;
 
         if (isMounted) {
-          setExam(loadedExam);
+          setExam(attemptExam);
           setAttempt(loadedAttempt);
         }
       } catch (err) {
@@ -153,6 +158,72 @@ export default function ExamInterfacePage() {
     questions,
     initialResponses: attempt?.responses,
   });
+
+  // Record and sync proctoring integrity events while the attempt is active
+  useEffect(() => {
+    if (!params.id || !attempt?.id || attempt.status !== "IN_PROGRESS") {
+      return;
+    }
+
+    const attemptId = attempt.id;
+    const examId = params.id;
+
+    async function flushEvents() {
+      if (pendingEventsRef.current.length === 0) return;
+      const batch = pendingEventsRef.current.splice(0, pendingEventsRef.current.length);
+      try {
+        await fetch(`/api/exams/${examId}/attempts/${attemptId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ proctoringEvents: batch }),
+        });
+      } catch (err) {
+        console.warn("Failed to sync proctoring events:", err);
+      }
+    }
+
+    function recordEvent(type: ProctoringEventType) {
+      pendingEventsRef.current.push({
+        type,
+        timestamp: new Date().toISOString(),
+      });
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+      }
+      flushTimerRef.current = setTimeout(() => {
+        void flushEvents();
+      }, 400);
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        recordEvent("TAB_HIDDEN");
+      }
+    }
+
+    function handleWindowBlur() {
+      recordEvent("WINDOW_BLUR");
+    }
+
+    function handleCopy() {
+      recordEvent("COPY_ATTEMPT");
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("copy", handleCopy);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("copy", handleCopy);
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      void flushEvents();
+    };
+  }, [attempt?.id, attempt?.status, params.id]);
 
   // Handle final submission (manual or auto-timer)
   const handleFinalSubmit = useCallback(async () => {

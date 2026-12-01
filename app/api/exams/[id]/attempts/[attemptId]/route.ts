@@ -4,9 +4,17 @@ import { getSessionFromRequest } from "@/lib/session";
 import {
   toStudentSafeAttempt,
   normalizeResponses,
+  normalizeProctoringEvents,
+  orderExamQuestionsByAttemptOrder,
   determineSubmissionStatus,
   isAttemptExpired,
 } from "@/lib/assessment";
+
+function mergeProctoringEvents(existingRaw: unknown, incomingRaw: unknown) {
+  const existingEvents = normalizeProctoringEvents(existingRaw);
+  const incomingEvents = normalizeProctoringEvents(incomingRaw);
+  return normalizeProctoringEvents([...existingEvents, ...incomingEvents]);
+}
 
 export async function GET(request: Request, { params }: { params: { id: string; attemptId: string } }) {
   const session = getSessionFromRequest(request);
@@ -39,8 +47,16 @@ export async function GET(request: Request, { params }: { params: { id: string; 
     return NextResponse.json({ error: "This exam is not available to you." }, { status: 403 });
   }
 
+  const orderedAttempt = {
+    ...attempt,
+    exam: {
+      ...attempt.exam,
+      examQuestions: orderExamQuestionsByAttemptOrder(attempt.exam.examQuestions, attempt.questionOrder),
+    },
+  };
+
   const isStudent = session.user.role === "STUDENT";
-  const projectedAttempt = isStudent ? toStudentSafeAttempt(attempt, true) : attempt;
+  const projectedAttempt = isStudent ? toStudentSafeAttempt(orderedAttempt, true) : orderedAttempt;
 
   return NextResponse.json({ attempt: projectedAttempt });
 }
@@ -82,12 +98,23 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
 
     const body = await request.json();
-    const rawResponses = normalizeResponses(body?.responses);
+    const updateData: Record<string, any> = {};
 
-    const updatedAttempt = await prisma.examAttempt.update({
-      where: { id: attempt.id },
-      data: { responses: rawResponses as any },
-    });
+    if (body?.responses !== undefined) {
+      updateData.responses = normalizeResponses(body.responses);
+    }
+
+    if (body?.proctoringEvents !== undefined) {
+      updateData.proctoringEvents = mergeProctoringEvents(attempt.proctoringEvents, body.proctoringEvents);
+    }
+
+    const updatedAttempt =
+      Object.keys(updateData).length > 0
+        ? await prisma.examAttempt.update({
+            where: { id: attempt.id },
+            data: updateData,
+          })
+        : attempt;
 
     return NextResponse.json({
       attempt: toStudentSafeAttempt(updatedAttempt, true),
@@ -163,6 +190,11 @@ export async function POST(request: Request, { params }: { params: { id: string;
     const score = Math.round((correctAnswers / totalQuestions) * 100);
     const passed = !expired && score >= attempt.exam.passingScore;
 
+    const mergedProctoringEvents =
+      body?.proctoringEvents !== undefined
+        ? mergeProctoringEvents(attempt.proctoringEvents, body.proctoringEvents)
+        : undefined;
+
     const updatedAttempt = await prisma.examAttempt.update({
       where: { id: attempt.id },
       data: {
@@ -172,6 +204,7 @@ export async function POST(request: Request, { params }: { params: { id: string;
         submittedAt: now,
         durationSeconds,
         responses: rawResponses as any,
+        ...(mergedProctoringEvents !== undefined ? { proctoringEvents: mergedProctoringEvents as any } : {}),
       },
     });
 

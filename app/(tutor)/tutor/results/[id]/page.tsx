@@ -14,12 +14,15 @@ import {
   FileQuestion,
   Loader2,
   ListChecks,
+  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { normalizeProctoringEvents } from "@/lib/assessment";
 
 interface ReviewQuestion {
   id: string;
@@ -41,6 +44,7 @@ interface AttemptDetails {
   status: string;
   startedAt: string;
   submittedAt: string | null;
+  proctoringEvents?: unknown;
   student: {
     id: string;
     name: string;
@@ -166,6 +170,12 @@ export default function TutorStudentPerformanceDetailPage() {
       })
     : "—";
 
+  const proctoringEvents = normalizeProctoringEvents(attempt.proctoringEvents);
+  const tabHiddenCount = proctoringEvents.filter((e) => e.type === "TAB_HIDDEN").length;
+  const windowBlurCount = proctoringEvents.filter((e) => e.type === "WINDOW_BLUR").length;
+  const copyAttemptCount = proctoringEvents.filter((e) => e.type === "COPY_ATTEMPT").length;
+  const totalProctoringEvents = proctoringEvents.length;
+
   return (
     <div className="max-w-3xl mx-auto flex flex-col gap-6">
       <Link
@@ -255,6 +265,47 @@ export default function TutorStudentPerformanceDetailPage() {
           </p>
         </Card>
       </div>
+
+      {/* Exam Integrity Log */}
+      <Card>
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2.5">
+            {totalProctoringEvents === 0 ? (
+              <ShieldCheck className="h-5 w-5 text-success" />
+            ) : (
+              <ShieldAlert className="h-5 w-5 text-warning" />
+            )}
+            <div>
+              <h2 className="text-title-md text-heading-text">Exam Integrity Log</h2>
+              <p className="text-body-xs text-muted-text">
+                Browser focus, tab visibility, and clipboard activity during this attempt.
+              </p>
+            </div>
+          </div>
+          <Badge tone={totalProctoringEvents === 0 ? "success" : "warning"}>
+            {totalProctoringEvents === 0
+              ? "0 flagged events"
+              : `${totalProctoringEvents} flagged event${totalProctoringEvents === 1 ? "" : "s"}`}
+          </Badge>
+        </div>
+
+        {totalProctoringEvents > 0 && (
+          <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-border-subtle">
+            <div>
+              <p className="text-body-xs text-muted-text">Tab hidden</p>
+              <p className="text-title-md text-heading-text">{tabHiddenCount}</p>
+            </div>
+            <div>
+              <p className="text-body-xs text-muted-text">Window blur</p>
+              <p className="text-title-md text-heading-text">{windowBlurCount}</p>
+            </div>
+            <div>
+              <p className="text-body-xs text-muted-text">Copy attempt</p>
+              <p className="text-title-md text-heading-text">{copyAttemptCount}</p>
+            </div>
+          </div>
+        )}
+      </Card>
 
       {/* Question Breakdown */}
       <div>
