@@ -8,25 +8,30 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "tsx prisma/seed.ts",
-    "test:security": "node scripts/verify-security.mjs"
+    "test:security": "node scripts/verify-security.mjs",
+    "postinstall": "node scripts/prisma-prepare.mjs",
+    "vercel-build": "node scripts/prisma-prepare.mjs && npx prisma db push --schema=prisma/schema.postgres.prisma && next build"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.8.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
     "lucide-react": "^0.383.0",
     "next": "14.2.35",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7"
   },
   "devDependencies": {
     "@types/node": "^20.12.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.2",
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.19",
